@@ -22,3 +22,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# 忽略本地agent skill目录
+.agents/
+.opencode/
+
+# 忽略用于ai对话的文件缓存目录
+ai_input_pic/
