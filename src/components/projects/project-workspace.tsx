@@ -8,27 +8,31 @@ import {
   MicIcon,
   VideoIcon,
 } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useMemo } from "react"
+import { Link, useParams } from "react-router"
 
 import { VideoAsrLogo } from "@/components/video-asr-logo"
 import { readLocalProject } from "@/lib/local-projects"
-import { PROJECTS_PATH } from "@/lib/project-routes"
 import { cn } from "@/lib/utils"
 
-export function ProjectWorkspace({ projectId }: { projectId: string }) {
-  const [project] = useState(() => readLocalProject(projectId))
+export function ProjectWorkspace() {
+  const { projectId } = useParams()
+  const project = useMemo(
+    () => (projectId ? readLocalProject(projectId) : null),
+    [projectId]
+  )
 
   return (
     <div className="project-workspace flex min-h-dvh flex-col bg-workspace-canvas text-workspace-text">
       <header className="flex min-h-12 items-center gap-3 border-b border-workspace-divider bg-workspace-bar px-3 sm:px-4">
         <VideoAsrLogo compactOnMobile />
-        <a
-          href={PROJECTS_PATH}
+        <Link
+          to="/projects"
           className="inline-flex min-h-9 shrink-0 items-center gap-1.5 px-2 text-xs text-workspace-muted hover:bg-workspace-panel hover:text-workspace-text focus-visible:outline-2 focus-visible:outline-workspace-accent"
         >
           <ArrowLeftIcon aria-hidden="true" className="size-4" />
           返回项目
-        </a>
+        </Link>
         <h1
           className="min-w-0 flex-1 truncate border-l border-workspace-divider pl-3 text-sm font-medium"
           title={project?.name}

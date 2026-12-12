@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog"
 import { Field } from "@base-ui/react/field"
-import { type FormEvent, useState } from "react"
+import { type SubmitEvent, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { type LocalProject } from "@/lib/local-projects"
@@ -16,7 +16,7 @@ const fieldClassName =
 export function ProjectEditor({ project, onSave }: ProjectEditorProps) {
   const [saveError, setSaveError] = useState("")
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     const formData = new FormData(event.currentTarget)
     const name = String(formData.get("name") ?? "").trim()

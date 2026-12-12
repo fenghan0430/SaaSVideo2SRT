@@ -6,7 +6,8 @@ import {
   PencilIcon,
   PlusIcon,
 } from "lucide-react"
-import { type FormEvent, useEffect, useRef, useState } from "react"
+import { type SubmitEvent, useEffect, useRef, useState } from "react"
+import { Link } from "react-router"
 
 import { ProjectEditor } from "@/components/projects/project-editor"
 import { Button } from "@/components/ui/button"
@@ -16,7 +17,6 @@ import {
   readLocalProjects,
   saveLocalProject,
 } from "@/lib/local-projects"
-import { projectWorkspacePath } from "@/lib/project-routes"
 
 const PAGE_SIZE = 8
 const VISIBLE_PAGE_COUNT = 5
@@ -154,8 +154,8 @@ function ProjectRow({ project }: { project: LocalProject }) {
   return (
     <tr className="border-t">
       <th scope="row" className="px-4 py-3 text-left font-normal sm:px-5">
-        <a
-          href={projectWorkspacePath(project.id)}
+        <Link
+          to={`/projects/${encodeURIComponent(project.id)}/workspace`}
           aria-label={`打开项目工作台：${project.name}`}
           className="group flex items-start gap-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
@@ -177,7 +177,7 @@ function ProjectRow({ project }: { project: LocalProject }) {
               {dateLabel}
             </time>
           </div>
-        </a>
+        </Link>
       </th>
       <td className="hidden px-4 py-3 whitespace-nowrap text-muted-foreground tabular-nums sm:table-cell">
         <time dateTime={date.toISOString()}>{dateLabel}</time>
@@ -218,7 +218,7 @@ function ProjectPagination({
     (_, index) => firstPage + index
   )
 
-  function jumpToPage(event: FormEvent<HTMLFormElement>) {
+  function jumpToPage(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = event.currentTarget
     const nextPage = Number(new FormData(form).get("page"))
