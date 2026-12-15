@@ -2,25 +2,29 @@ import {
   ArrowLeftIcon,
   AudioLinesIcon,
   FileTextIcon,
-  FolderIcon,
   LanguagesIcon,
   type LucideIcon,
   MicIcon,
   VideoIcon,
 } from "lucide-react"
-import { type ReactNode, useMemo } from "react"
+import { type ReactNode, useCallback } from "react"
 import { Link, useParams } from "react-router"
 
 import { VideoAsrLogo } from "@/components/video-asr-logo"
-import { readLocalProject } from "@/lib/local-projects"
+import { readWorkspace } from "@/lib/opfs-files"
+import { ProjectFiles } from "./project-files"
+import { useProjectData } from "./use-project-data"
 import { cn } from "@/lib/utils"
 
 export function ProjectWorkspace() {
-  const { projectId } = useParams()
-  const project = useMemo(
-    () => (projectId ? readLocalProject(projectId) : null),
-    [projectId]
-  )
+  const { projectId = "" } = useParams()
+  return <Workspace key={projectId} id={projectId} />
+}
+
+function Workspace({ id }: { id: string }) {
+  const load = useCallback(() => readWorkspace(id), [id])
+  const { data, error, refresh } = useProjectData(load)
+  const project = data?.project
 
   return (
     <div className="project-workspace flex min-h-dvh flex-col bg-workspace-canvas text-workspace-text">
@@ -41,7 +45,7 @@ export function ProjectWorkspace() {
         </h1>
       </header>
 
-      {project ? (
+      {data ? (
         <main className="grid flex-1 gap-px bg-workspace-divider lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,1fr)] lg:grid-rows-[minmax(15rem,9fr)_minmax(13rem,11fr)]">
           <WorkspacePanel
             title="功能"
@@ -83,12 +87,7 @@ export function ProjectWorkspace() {
             </div>
           </WorkspacePanel>
 
-          <WorkspacePanel
-            title="文件"
-            className="min-h-44 lg:col-start-1 lg:row-start-2"
-          >
-            <WorkspacePlaceholder icon={FolderIcon} label="暂无项目文件" />
-          </WorkspacePanel>
+          <ProjectFiles id={id} files={data.files} refresh={refresh} />
 
           <WorkspacePanel
             title="时间线"
@@ -116,10 +115,18 @@ export function ProjectWorkspace() {
       ) : (
         <main className="grid flex-1 place-items-center p-6 text-center">
           <div className="flex flex-col gap-2">
-            <h2 className="text-lg font-semibold">找不到此项目</h2>
-            <p className="text-sm text-workspace-muted">
-              请返回项目列表，选择当前浏览器中保存的项目。
-            </p>
+            <h2 className="text-lg font-semibold">
+              {error ?? "正在打开项目…"}
+            </h2>
+            {error && (
+              <button
+                type="button"
+                onClick={refresh}
+                className="text-sm underline"
+              >
+                重新读取
+              </button>
+            )}
           </div>
         </main>
       )}

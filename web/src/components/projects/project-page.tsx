@@ -6,17 +6,19 @@ import {
   PencilIcon,
   PlusIcon,
 } from "lucide-react"
-import { type SubmitEvent, useEffect, useRef, useState } from "react"
+import { type SubmitEvent, useRef, useState } from "react"
 import { Link } from "react-router"
 
 import { ProjectEditor } from "@/components/projects/project-editor"
+import { useProjectData } from "./use-project-data"
 import { Button } from "@/components/ui/button"
 import {
   type LocalProject,
-  PROJECT_STORAGE_PREFIX,
+  deleteLocalProject,
+  type ProjectDraft,
   readLocalProjects,
   saveLocalProject,
-} from "@/lib/local-projects"
+} from "@/lib/opfs-projects"
 
 const PAGE_SIZE = 8
 const VISIBLE_PAGE_COUNT = 5
@@ -27,20 +29,10 @@ const projectDateFormat = new Intl.DateTimeFormat("zh-CN", {
 })
 
 export function ProjectPage() {
-  const [projects, setProjects] = useState(readLocalProjects)
+  const { data, error, refresh } = useProjectData(readLocalProjects)
+  const projects = data?.projects
   const [page, setPage] = useState(1)
   const editorActions = useRef<Dialog.Root.Actions>(null)
-
-  useEffect(() => {
-    function handleStorage(event: StorageEvent) {
-      if (event.key === null || event.key.startsWith(PROJECT_STORAGE_PREFIX)) {
-        setProjects(readLocalProjects())
-      }
-    }
-
-    window.addEventListener("storage", handleStorage)
-    return () => window.removeEventListener("storage", handleStorage)
-  }, [])
 
   const total = projects?.length ?? 0
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -50,18 +42,22 @@ export function ProjectPage() {
     .toSorted((left, right) => right.updatedAt - left.updatedAt)
     .slice(startIndex, startIndex + PAGE_SIZE)
 
-  function handleSave(project: LocalProject) {
-    saveLocalProject(project)
-    setProjects((previous) => [
-      project,
-      ...(previous ?? []).filter((item) => item.id !== project.id),
-    ])
+  async function handleDelete(id: string, confirmation: string) {
+    await deleteLocalProject(id, confirmation)
+    editorActions.current?.close()
+  }
+
+  async function handleSave(project: ProjectDraft) {
+    await saveLocalProject(project)
     setPage(1)
     editorActions.current?.close()
   }
 
   return (
-    <Dialog.Root<LocalProject> actionsRef={editorActions} disablePointerDismissal>
+    <Dialog.Root<LocalProject>
+      actionsRef={editorActions}
+      disablePointerDismissal
+    >
       {({ payload }) => (
         <main className="flex min-w-0 flex-col gap-6 px-4 py-6 sm:px-6 md:py-8 lg:px-10">
           <div className="flex flex-wrap items-center justify-between gap-4">
@@ -70,15 +66,20 @@ export function ProjectPage() {
                 项目
               </h1>
               <p className="mt-2 text-sm text-muted-foreground">
-                查看和管理保存在当前浏览器中的项目。
+                项目仅保存在当前浏览器中，请保留原文件。
               </p>
             </div>
-            <Dialog.Trigger render={<Button size="lg" />}>
+            <Dialog.Trigger disabled={!data} render={<Button size="lg" />}>
               <PlusIcon aria-hidden="true" data-icon="inline-start" />
               新建项目
             </Dialog.Trigger>
           </div>
 
+          {data && data.invalid.length > 0 && (
+            <p role="alert" className="text-sm wrap-anywhere text-destructive">
+              以下目录的项目信息无法读取：{data.invalid.join("、")}
+            </p>
+          )}
           <section
             aria-label="项目列表"
             className="rounded-xl border bg-card text-card-foreground shadow-xs"
@@ -116,12 +117,16 @@ export function ProjectPage() {
                   <FolderIcon aria-hidden="true" className="size-6" />
                 </span>
                 <p className="font-semibold">
-                  {projects === null ? "无法读取本地项目" : "还没有项目"}
+                  {error ?? (data ? "还没有项目" : "正在读取项目…")}
                 </p>
                 <p className="text-muted-foreground">
-                  {projects === null
-                    ? "请检查浏览器是否允许此站点使用本地存储。"
-                    : "点击「新建项目」创建第一个项目。"}
+                  {error ? (
+                    <Button variant="outline" onClick={refresh}>
+                      重试
+                    </Button>
+                  ) : (
+                    data && "点击「新建项目」创建第一个项目。"
+                  )}
                 </p>
               </div>
             )}
@@ -139,6 +144,7 @@ export function ProjectPage() {
               key={payload?.id ?? "new"}
               project={payload}
               onSave={handleSave}
+              onDelete={handleDelete}
             />
           </Dialog.Portal>
         </main>
@@ -231,7 +237,10 @@ function ProjectPagination({
 
   return (
     <footer className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3 text-sm sm:px-5">
-      <p aria-live="polite" className="text-xs text-muted-foreground tabular-nums">
+      <p
+        aria-live="polite"
+        className="text-xs text-muted-foreground tabular-nums"
+      >
         共 {total} 个项目 · 第 {page} / {pageCount} 页
       </p>
 
