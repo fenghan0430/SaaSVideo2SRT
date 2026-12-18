@@ -29,3 +29,4 @@ dist-ssr
 
 # 忽略用于ai对话的文件缓存目录
 ai_input_pic/
+.venv/

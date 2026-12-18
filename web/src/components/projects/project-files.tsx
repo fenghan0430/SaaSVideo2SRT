@@ -1,8 +1,10 @@
 import {
   AudioLinesIcon,
+  ListPlusIcon,
   FileTextIcon,
   FolderUpIcon,
   PlusIcon,
+  PencilIcon,
   RefreshCwIcon,
   Trash2Icon,
 } from "lucide-react"
@@ -10,12 +12,19 @@ import { useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
   acceptedFiles,
+  fileReference,
   deleteProjectFile,
   importProjectFile,
+  isProjectAudio,
+  isSubtitle,
   isVideo,
 } from "@/lib/opfs-files"
 import { errorMessage } from "@/lib/opfs-projects"
+import { subtitleDragType } from "@/lib/subtitles"
 import { cn } from "@/lib/utils"
+import { audioDragType } from "./timeline-scale"
+import { pickFiles, droppedFiles, type LocalFile } from "@/lib/video-handles"
+import type { VideoLink } from "@/lib/opfs-projects"
 
 function sizeLabel(bytes: number) {
   const unit = Math.min(3, Math.floor(Math.log2(Math.max(bytes, 1)) / 10))
@@ -32,10 +41,34 @@ function FileName({ name }: { name: string }) {
   )
 }
 
-type Props = { id: string; files: File[]; refresh: () => void }
+type Props = {
+  properties: (file: File) => void
+  videoStatus: (file: File) => string | undefined
+  remember: (link: VideoLink, local: LocalFile) => void
+  id: string
+  files: File[]
+  refresh: () => void
+  current?: File
+  subtitle?: File
+  protectSubtitle?: boolean
+  onOpenSubtitle: (file: File) => void
+  onPlace: (file: File) => void
+}
 type Transfer = { file: File; bytes: number; index: number; total: number }
 
-export function ProjectFiles({ id, files, refresh }: Props) {
+export function ProjectFiles({
+  properties,
+  videoStatus,
+  remember,
+  id,
+  files,
+  refresh,
+  current,
+  onPlace,
+  subtitle,
+  protectSubtitle,
+  onOpenSubtitle,
+}: Props) {
   const input = useRef<HTMLInputElement>(null)
   const active = useRef<AbortController | null>(null)
   const [transfer, setTransfer] = useState<Transfer | null>(null)
@@ -52,7 +85,12 @@ export function ProjectFiles({ id, files, refresh }: Props) {
   )
 
   async function remove(file: File) {
-    if (!window.confirm(`确定删除项目中的「${file.name}」吗？删除后无法恢复。`))
+    const warning = current === file ? "该音频也将从时间线移除。" : ""
+    if (
+      !window.confirm(
+        `确定删除项目中的「${file.name}」吗？${warning}删除后无法恢复。`
+      )
+    )
       return
     setDeleting(true)
     try {
@@ -66,7 +104,7 @@ export function ProjectFiles({ id, files, refresh }: Props) {
     }
   }
 
-  async function start(batch: File[]) {
+  async function start(batch: LocalFile[]) {
     if (!batch.length || active.current || deleting) return
     const controller = new AbortController()
     active.current = controller
@@ -75,7 +113,8 @@ export function ProjectFiles({ id, files, refresh }: Props) {
     const report = (message: string) =>
       setMessages((previous) => [...previous, message])
     try {
-      for (const [index, file] of batch.entries()) {
+      for (const [index, local] of batch.entries()) {
+        const { file, handle } = local
         if (controller.signal.aborted) break
         const update = (bytes: number) =>
           setTransfer({ file, bytes, index, total: batch.length })
@@ -85,7 +124,8 @@ export function ProjectFiles({ id, files, refresh }: Props) {
             id,
             file,
             controller.signal,
-            update
+            update,
+            { handle, onBound: (link) => remember(link, local) }
           )
           completed++
           if (warning) report(`${file.name}：${warning}`)
@@ -118,6 +158,7 @@ export function ProjectFiles({ id, files, refresh }: Props) {
         dragging && "ring-2 ring-workspace-accent ring-inset"
       )}
       onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return
         event.preventDefault()
         event.dataTransfer.dropEffect = busy ? "none" : "copy"
         setDragging(!busy)
@@ -132,7 +173,7 @@ export function ProjectFiles({ id, files, refresh }: Props) {
       onDrop={(event) => {
         event.preventDefault()
         setDragging(false)
-        void start(Array.from(event.dataTransfer.files))
+        void droppedFiles(event.dataTransfer).then(start)
       }}
     >
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-workspace-divider bg-workspace-bar pr-1 pl-3">
@@ -150,8 +191,10 @@ export function ProjectFiles({ id, files, refresh }: Props) {
           variant="ghost"
           size="sm"
           disabled={busy}
-          title="支持视频、音频和 SRT。视频仅保存提取的 MP3。"
-          onClick={() => input.current?.click()}
+          title="视频自动提取 MP3 并关联本机原片，不上传视频。"
+          onClick={() =>
+            void pickFiles(true, () => input.current?.click()).then(start)
+          }
         >
           <PlusIcon aria-hidden="true" data-icon="inline-start" />
           导入文件
@@ -165,7 +208,7 @@ export function ProjectFiles({ id, files, refresh }: Props) {
           onChange={(event) => {
             const batch = Array.from(event.target.files ?? [])
             event.target.value = ""
-            void start(batch)
+            void start(batch.map((file) => ({ file })))
           }}
         />
       </div>
@@ -189,32 +232,106 @@ export function ProjectFiles({ id, files, refresh }: Props) {
           {files.length ? (
             <ul className="divide-y divide-workspace-divider">
               {files.map((file) => {
-                const Icon = /\.srt$/i.test(file.name)
-                  ? FileTextIcon
-                  : AudioLinesIcon
+                const audio = isProjectAudio(file)
+                const status = audio ? videoStatus(file) : undefined
+                const srt = isSubtitle(file)
+                const selected = current === file || subtitle === file
+                const Icon = audio ? AudioLinesIcon : FileTextIcon
                 return (
                   <li
                     key={file.name}
-                    className="flex items-center gap-2 py-1 pr-1 pl-3"
+                    className={cn(
+                      "flex items-center gap-1 py-1 pr-1 pl-3",
+                      selected && "bg-workspace-accent/15"
+                    )}
                   >
-                    <Icon
-                      aria-hidden="true"
-                      className="size-4 shrink-0 text-workspace-accent"
-                    />
-                    <FileName name={file.name} />
+                    <span
+                      draggable={audio || srt}
+                      onDoubleClick={() => {
+                        if (srt && !busy) onOpenSubtitle(file)
+                      }}
+                      className={cn(
+                        "flex min-w-0 flex-1 items-center gap-2 py-1",
+                        (audio || srt) &&
+                          "cursor-grab select-none active:cursor-grabbing"
+                      )}
+                      onDragStart={(event) => {
+                        if (!audio && !srt) return
+                        event.dataTransfer.effectAllowed = "copy"
+                        event.dataTransfer.setData(
+                          audio ? audioDragType : subtitleDragType,
+                          JSON.stringify({ id, file: fileReference(file) })
+                        )
+                      }}
+                    >
+                      <Icon
+                        aria-hidden="true"
+                        className="size-4 shrink-0 text-workspace-accent"
+                      />
+                      <FileName name={file.name} />
+                    </span>
                     <span className="shrink-0 text-workspace-muted tabular-nums">
+                      {status && (
+                        <span
+                          className={cn(
+                            "mr-2",
+                            status === "已连接"
+                              ? "text-workspace-accent"
+                              : "text-yellow-200"
+                          )}
+                        >
+                          {status}
+                        </span>
+                      )}
                       {sizeLabel(file.size)}
                     </span>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      title="删除文件"
-                      aria-label={`删除文件：${file.name}`}
-                      disabled={busy}
-                      onClick={() => remove(file)}
-                    >
-                      <Trash2Icon aria-hidden="true" />
-                    </Button>
+                    {(audio || srt) && (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title={
+                          audio
+                            ? selected
+                              ? "已在时间线"
+                              : "放入时间线"
+                            : selected
+                              ? "已打开字幕"
+                              : "打开字幕"
+                        }
+                        aria-label={`${audio ? "放入时间线" : "打开字幕"}：${file.name}`}
+                        disabled={busy || selected}
+                        onClick={() =>
+                          audio ? onPlace(file) : onOpenSubtitle(file)
+                        }
+                      >
+                        <ListPlusIcon aria-hidden="true" />
+                      </Button>
+                    )}
+                    {audio ? (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`音频属性：${file.name}`}
+                        title="音频属性"
+                        disabled={busy}
+                        onClick={() => properties(file)}
+                      >
+                        <PencilIcon />
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        title="删除文件"
+                        aria-label={`删除文件：${file.name}`}
+                        disabled={
+                          busy || (protectSubtitle && file === subtitle)
+                        }
+                        onClick={() => remove(file)}
+                      >
+                        <Trash2Icon aria-hidden="true" />
+                      </Button>
+                    )}
                   </li>
                 )
               })}

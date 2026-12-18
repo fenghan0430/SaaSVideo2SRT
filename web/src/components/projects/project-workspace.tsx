@@ -1,18 +1,10 @@
-import {
-  ArrowLeftIcon,
-  AudioLinesIcon,
-  FileTextIcon,
-  LanguagesIcon,
-  type LucideIcon,
-  MicIcon,
-  VideoIcon,
-} from "lucide-react"
+import { ArrowLeftIcon, LanguagesIcon, MicIcon } from "lucide-react"
 import { type ReactNode, useCallback } from "react"
 import { Link, useParams } from "react-router"
 
 import { VideoAsrLogo } from "@/components/video-asr-logo"
 import { readWorkspace } from "@/lib/opfs-files"
-import { ProjectFiles } from "./project-files"
+import { TimelinePanels } from "./audio-timeline"
 import { useProjectData } from "./use-project-data"
 import { cn } from "@/lib/utils"
 
@@ -69,48 +61,11 @@ function Workspace({ id }: { id: string }) {
             </ul>
           </WorkspacePanel>
 
-          <WorkspacePanel
-            title="媒体预览"
-            className="min-h-64 lg:col-start-2 lg:row-start-1 lg:min-h-0"
-          >
-            <WorkspacePlaceholder
-              icon={VideoIcon}
-              label="视频播放区域"
-              className="bg-workspace-canvas"
-            />
-            <div className="flex min-h-14 items-center gap-2 border-t border-workspace-divider px-3 text-xs text-workspace-muted">
-              <AudioLinesIcon
-                aria-hidden="true"
-                className="size-4 text-workspace-accent"
-              />
-              音频波形图区域
-            </div>
-          </WorkspacePanel>
-
-          <ProjectFiles id={id} files={data.files} refresh={refresh} />
-
-          <WorkspacePanel
-            title="时间线"
-            className="min-h-48 lg:col-start-2 lg:row-start-2"
-          >
-            <div
-              aria-hidden="true"
-              className="flex h-8 shrink-0 items-center gap-3 border-b border-workspace-divider bg-workspace-canvas px-3 font-mono text-xs text-workspace-muted"
-            >
-              <span>00:00</span>
-              <div className="h-2 flex-1 bg-[repeating-linear-gradient(to_right,var(--workspace-divider)_0_1px,transparent_1px_16px)]" />
-            </div>
-            <div className="grid flex-1 place-items-center p-4 text-center text-xs text-workspace-muted">
-              暂无媒体轨道
-            </div>
-          </WorkspacePanel>
-
-          <WorkspacePanel
-            title="文字编辑"
-            className="min-h-56 lg:col-start-3 lg:row-span-2 lg:row-start-1"
-          >
-            <WorkspacePlaceholder icon={FileTextIcon} label="暂无转写文本" />
-          </WorkspacePanel>
+          <TimelinePanels
+            project={data.project}
+            files={data.files}
+            refresh={refresh}
+          />
         </main>
       ) : (
         <main className="grid flex-1 place-items-center p-6 text-center">
@@ -153,27 +108,5 @@ function WorkspacePanel({
       </h2>
       {children}
     </section>
-  )
-}
-
-function WorkspacePlaceholder({
-  icon: Icon,
-  label,
-  className,
-}: {
-  icon: LucideIcon
-  label: string
-  className?: string
-}) {
-  return (
-    <div
-      className={cn(
-        "flex flex-1 flex-col items-center justify-center gap-2 p-4 text-center text-xs text-workspace-muted",
-        className
-      )}
-    >
-      <Icon aria-hidden="true" className="size-5 text-workspace-accent" />
-      <p>{label}</p>
-    </div>
   )
 }

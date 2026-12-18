@@ -1,3 +1,24 @@
+import { forgetHandle } from "./video-handles"
+export type FileReference = Pick<File, "name" | "size" | "lastModified">
+export type VideoLink = FileReference & {
+  bindingId: string
+  offsetMs: number
+  origin: "extracted" | "manual"
+  durationMs?: number
+  width?: number
+  height?: number
+}
+export type AudioProperty = { audio: FileReference; video: VideoLink }
+
+function validReference(file?: FileReference) {
+  return (
+    file &&
+    typeof file.name === "string" &&
+    Number.isSafeInteger(file.size) &&
+    Number.isFinite(file.lastModified)
+  )
+}
+
 export type LocalProject = {
   schemaVersion: 1
   id: string
@@ -5,6 +26,9 @@ export type LocalProject = {
   description: string
   createdAt: number
   updatedAt: number
+  timeline?: { audio: FileReference }
+  subtitle?: FileReference
+  audioProperties?: AudioProperty[]
 }
 
 export type ProjectDraft = Pick<LocalProject, "name" | "description"> & {
@@ -89,6 +113,18 @@ async function readMetadata(directory: FileSystemDirectoryHandle) {
   ) {
     throw new ProjectError("项目元数据无效。")
   }
+  if (!validReference(data.timeline?.audio)) delete data.timeline
+  if (!validReference(data.subtitle)) delete data.subtitle
+  if (Array.isArray(data.audioProperties)) {
+    data.audioProperties = data.audioProperties.filter(
+      (item) =>
+        validReference(item?.audio) &&
+        validReference(item.video) &&
+        typeof item.video.bindingId === "string" &&
+        projectId.test(item.video.bindingId) &&
+        Number.isSafeInteger(item.video.offsetMs)
+    )
+  } else delete data.audioProperties
   return data
 }
 
@@ -212,6 +248,7 @@ export async function deleteLocalProject(id: string, confirmation: string) {
           throw new ProjectError("项目名称已变更，请重新打开项目编辑窗口。")
         const parent = await projectsDirectory()
         await parent.removeEntry(id, { recursive: true })
+        await forgetHandle(id)
       }
     )
   } finally {
